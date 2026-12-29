@@ -1,8 +1,6 @@
 # Instavision Master Archiver & Local NVR Ecosystem
 
-![Version](https://img.shields.io/badge/Version-3.31_Production-38bdf8?style=flat-square)
-![Platform](https://img.shields.io/badge/Platform-Windows_PowerShell_%7C_PWA-34d399?style=flat-square)
-![Target](https://img.shields.io/badge/Roadmap-v4.0_Local_NVR_%26_AI_Vision-fbbf24?style=flat-square)
+**Version:** 3.31 Production | **Platform:** Windows PowerShell + PWA | **Target:** v4.0 Local NVR & AI Vision
 
 A high-efficiency, local video archiving pipeline and interactive Progressive Web App (PWA) documentation system engineered to eliminate cloud subscription dependencies, automate Daylight Saving Time (DST) chapter indexing, and prepare for full hardware takeover in **v4.0**.
 
@@ -10,54 +8,39 @@ A high-efficiency, local video archiving pipeline and interactive Progressive We
 
 ## 📁 Repository Structure
 
-%%LMDX_PARSER_PROTECT%%```text
-instavision-archiver-docs/
-├── Instavision_Archiver_v3.31.ps1   # Single-pass .TS archive compiler & hybrid GPU/CPU compressor
-├── index.html                       # Self-contained interactive System Design PWA & Speed Estimator
-└── README.md                        # System architecture documentation & v4.0 upgrade blueprint
-%%LMDX_PARSER_PROTECT%%```
+| File / Asset | Role & Description |
+| :--- | :--- |
+| **`Instavision_Archiver_v3.31.ps1`** | Single-pass `.TS` archive compiler, auto-DST chapter indexer, and hybrid GPU/CPU compressor |
+| **`index.html`** | Self-contained interactive System Design PWA, architecture diagram, and speed/storage estimator |
+| **`README.md`** | System architecture documentation, v4.0 hardware roadmap, and Docker starter stack |
 
 ---
 
 ## 🏗️ Current Architecture (v3.31)
 
 ### 1. Pipeline Data Flow
-%%LMDX_PARSER_PROTECT%%```text
-[Camera UTC Folders (.YYYY_MM_DD/HH)]
-       │
-       ├──► [Pre-Flight Smart Disk Space Guard] ──► (Pauses if Free Space < Peak + 0.5 GB)
-       │
-       ▼
-[In-Memory Manifest Indexer + Auto-DST Engine]
-  • Parses #EXTINF durations directly from .m3u8 playlists (0 ffprobe overhead)
-  • Converts UTC folder timestamps to Central Time (CDT UTC-5 / CST UTC-6)
-  • Outputs concat_list.txt & ffmetadata.txt
-       │
-       ▼
-[Phase 1: Single-Pass Direct .TS Stream Copy]
-  • Runs `ffmpeg -f concat -c copy` in ONE sequential O(N) disk write
-  • Zero intermediate hourly .mkv files (0 MB temp video scratch)
-       │
-       ├──► (Mode 2: Lossless Copy Only) ──► [Final Master Archive .MKV]
-       │
-       ▼ (Mode 1 & 3: Hybrid Compression)
-[Phase 2: Hardware GPU HEVC + Adaptive CPU Bridge]
-  • Encodes via NVIDIA NVENC / AMD AMF / Intel QuickSync (CQ/QP 33, -bf 0)
-  • 15-tick stall watchdog detects corrupted frames or driver freezes
-  • Deploys 60s libx265 CRF 32 CPU bridge over stream anomalies & resumes GPU
-  • Append-AndPruneSegment() glues chunks & deletes raw master early
-       │
-       ▼
-[Phase 3: Metadata Injection & Disk Telemetry Report]
-  • Injects searchable CDT/CST hourly chapters
-  • Outputs Source GB, Final GB (% saved), Peak Scratch GB, and Net Disk Consumed
-%%LMDX_PARSER_PROTECT%%```
+
+1. **Input & Pre-Flight Smart Disk Guard**
+   * Scans camera UTC folders (`.YYYY_MM_DD\HH` from `00` to `23`) for `.m3u8` playlists and `.ts` video segments.
+   * Sums exact source byte volume before allocating files and pauses execution if free space falls below `Peak Requirement + 0.5 GB`.
+2. **In-Memory Manifest Indexer + Auto-DST Engine**
+   * Parses `#EXTINF:` segment durations directly from `.m3u8` playlists in memory (`0` `ffprobe` overhead).
+   * Converts UTC folder timestamps into Central Time (`CDT` UTC-5 / `CST` UTC-6) via `.NET` `[System.TimeZoneInfo]` and generates `concat_list.txt` + `ffmetadata.txt`.
+3. **Phase 1: Single-Pass Direct `.TS` Stream Copy**
+   * Executes `ffmpeg -f concat -c copy` in **one sequential O(N) disk write** with **0 intermediate hourly `.mkv` files** (`0 MB` temp video scratch).
+   * **Mode 2 (`Running copy`):** Outputs directly to the final `.mkv` archive and skips Phase 2.
+4. **Phase 2: Hybrid GPU HEVC + Adaptive CPU Bridge (Modes 1 & 3)**
+   * Encodes video via **NVIDIA NVENC**, **AMD AMF**, or **Intel QuickSync** (`CQ/QP 33`, `-bf 0`).
+   * A 15-tick stall watchdog detects corrupted packets or driver freezes, deploys a 60-second `libx265 CRF 32` software CPU bridge over the anomaly, and resumes GPU encoding.
+   * `Append-AndPruneSegment()` welds recovery chunks incrementally and deletes `_temp_raw_master.mkv` before finalization.
+5. **Phase 3: Metadata Injection & Disk Telemetry Audit**
+   * Embeds searchable `CDT`/`CST` hourly chapters into the final `.mkv` and outputs a complete disk usage report (Source GB, Final GB, % Saved, Peak Scratch GB, and Net Disk Consumed).
 
 ### 2. Version Evolution Matrix
 
 | Feature / Subsystem | v3.27 (Legacy) | v3.30 (Rolling Append) | v3.31 (Current Production) |
 | :--- | :--- | :--- | :--- |
-| **Phase 1 Disk I/O** | 2x full copy (Hourly MKVs + Concat) | $O(N^2)$ repeated master rewrites | **1x single sequential pass ($O(N)$)** |
+| **Phase 1 Disk I/O** | 2x full copy (Hourly MKVs + Concat) | O(N^2) repeated master rewrites | **1x single sequential pass (O(N))** |
 | **Temp Scratch Space** | 24 hourly `.mkv` files (~100% overhead) | 1 rolling `.mkv` (~100% overhead) | **0 temp video files (0 MB scratch)** |
 | **Timezone & DST** | Static `-5` hours (off in winter) | Auto Central Time (`CDT`/`CST`) | **Auto Central Time (`CDT`/`CST`)** |
 | **Chapter Indexing** | `ffprobe` on every hourly `.mkv` | `ffprobe` on every hourly `.mkv` | **Instant in-memory `.m3u8` parsing** |
@@ -69,9 +52,8 @@ instavision-archiver-docs/
 
 ### Running the Archiver Script (`v3.31`)
 Execute from **Command Prompt (CMD)** or **PowerShell**:
-%%LMDX_PARSER_PROTECT%%```cmd
-powershell.exe -NoExit -ExecutionPolicy Bypass -File "Instavision_Archiver_v3.31.ps1"
-%%LMDX_PARSER_PROTECT%%```
+
+    powershell.exe -NoExit -ExecutionPolicy Bypass -File "Instavision_Archiver_v3.31.ps1"
 
 * **Mode 1 (`RUNNING ALL`):** Single-pass lossless stitch + hybrid GPU/CPU HEVC compression (~65% file size reduction) + automatic raw master purge.
 * **Mode 2 (`Running copy`):** Single-pass lossless stream copy (`-c copy`) with searchable `CDT`/`CST` chapters. Purely disk-I/O bound (~15–25s per 24h day on NVMe SSD).
@@ -102,3 +84,72 @@ The primary objective for **v4.0** is bypassing the locked, white-label outbound
 - [ ] **MediaMTX / go2rtc Ingestion:** Route local camera RTSP streams into **MediaMTX** to serve zero-latency WebRTC/RTSP/HLS feeds across the LAN and to the v4.0 mobile PWA dashboard.
 - [ ] **Local Computer Vision Pipeline:** Deploy Dockerized **Frigate NVR** or a custom Python **YOLOv8 / OpenCV** inference microservice on local GPU/CPU hardware to detect **persons, packages, and animals** with local SQLite event logging and webhook alerts—eliminating all recurring SaaS fees.
 - [ ] **Optional Native Wrapper (Capacitor / Tauri):** Wrap the PWA frontend only if direct low-level hardware access (BLE provisioning, raw UDP subnet discovery, or USB serial flashing) is required for open-source community distribution.
+
+---
+
+## 🐳 v4.0 Starter Stack (`docker-compose.yml`)
+
+Once your camera is running open-source RTSP firmware (Thingino / OpenIPC), deploy this local microservices stack to ingest the stream, run local AI object detection (person, package, animal), and expose WebRTC feeds to your mobile PWA:
+
+    version: "3.9"
+
+    services:
+      mediamtx:
+        image: bluenviron/mediamtx:latest
+        container_name: instavision-mediamtx
+        restart: unless-stopped
+        ports:
+          - "8554:8554"
+          - "8888:8888"
+          - "8889:8889"
+          - "8189:8189/udp"
+        environment:
+          - MTX_PATHS_CAM01_SOURCE=rtsp://192.168.1.50:554/stream0
+          - MTX_PATHS_CAM01_SOURCEONDEMAND=yes
+
+      frigate:
+        image: ghcr.io/blakeblackshear/frigate:stable
+        container_name: instavision-frigate
+        restart: unless-stopped
+        privileged: true
+        shm_size: "256mb"
+        depends_on:
+          - mediamtx
+        ports:
+          - "5000:5000"
+          - "8555:8555/tcp"
+        volumes:
+          - ./frigate/config:/config
+          - ./frigate/media:/media/frigate
+          - /etc/localtime:/etc/localtime:ro
+        environment:
+          - FRIGATE_RTSP_PASSWORD=local_secret
+
+### Minimal `frigate/config/config.yml` Starter
+
+    mqtt:
+      enabled: false
+
+    cameras:
+      cam01:
+        ffmpeg:
+          inputs:
+            - path: rtsp://mediamtx:8554/cam01
+              roles:
+                - detect
+                - record
+        detect:
+          width: 1280
+          height: 720
+          fps: 5
+        objects:
+          track:
+            - person
+            - package
+            - dog
+            - cat
+        record:
+          enabled: true
+          retain:
+            days: 7
+            mode: motion
