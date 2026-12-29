@@ -39,7 +39,7 @@
       color: var(--text-main);
       line-height: 1.6;
       padding: 1rem;
-      padding-bottom: 4rem;
+      padding-bottom: 5.5rem;
     }
 
     .container {
@@ -283,6 +283,78 @@
       font-size: 0.86rem;
       color: var(--text-muted);
       margin-top: 0.25rem;
+    }
+
+    /* Persistent Bottom Floating Install Pill */
+    .floating-pill {
+      position: fixed;
+      left: 50%;
+      bottom: 1.15rem;
+      transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.92);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(56, 189, 248, 0.55);
+      border-radius: 999px;
+      padding: 0.5rem 0.65rem 0.5rem 0.9rem;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(56, 189, 248, 0.16);
+      display: inline-flex;
+      align-items: center;
+      gap: 0.75rem;
+      z-index: 1000;
+      max-width: calc(100% - 1.5rem);
+    }
+
+    .floating-pill-badge {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: rgba(56, 189, 248, 0.16);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      color: var(--accent-blue);
+      font-size: 0.75rem;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .floating-pill-label {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: #f8fafc;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .floating-pill-cta {
+      background: linear-gradient(135deg, #0284c7, #2563eb);
+      color: #ffffff;
+      border: none;
+      border-radius: 999px;
+      padding: 0.45rem 0.95rem;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      box-shadow: 0 3px 10px rgba(37, 99, 235, 0.4);
+      transition: transform 0.15s ease;
+    }
+
+    .floating-pill-cta:active {
+      transform: scale(0.96);
+    }
+
+    /* Automatically hide the floating install pill once launched as an installed standalone app */
+    @media all and (display-mode: standalone) {
+      .floating-pill {
+        display: none !important;
+      }
+      body {
+        padding-bottom: 1.5rem;
+      }
     }
 
     /* Modal / Message Box */
@@ -568,6 +640,13 @@
     </section>
   </div>
 
+  <!-- Persistent Bottom Floating Install Pill (Always visible in browser until installed) -->
+  <div class="floating-pill" id="floatingInstallPill" role="region" aria-label="Install App">
+    <div class="floating-pill-badge">IA</div>
+    <span class="floating-pill-label" id="floatingPillLabel">Archiver Docs App</span>
+    <button class="floating-pill-cta" id="floatingPillBtn" type="button">Install App</button>
+  </div>
+
   <!-- Install Instructions Modal (Fallback for iOS / Desktop) -->
   <div class="modal-backdrop" id="installModal">
     <div class="modal-box">
@@ -599,44 +678,60 @@
       });
     }
 
-    // 2. Allow Google Chrome's Native Built-In Install Banner + Header Button
+    // 2. Native PWA Install Prompt + Persistent Floating Pill Handler
     let deferredPrompt = null;
     const installBtn = document.getElementById('installAppBtn');
     const installModal = document.getElementById('installModal');
     const closeModalBtn = document.getElementById('closeModalBtn');
 
+    const floatingPill = document.getElementById('floatingInstallPill');
+    const floatingPillLabel = document.getElementById('floatingPillLabel');
+    const floatingPillBtn = document.getElementById('floatingPillBtn');
+
     const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    const isIos = /iphone|ipad|ipod/i.test(window.navigator.userAgent);
 
-    window.addEventListener('load', () => {
-      if (isStandalone) {
-        installBtn.classList.add('installed');
-        installBtn.innerHTML = '<span>&#10003; App Installed</span>';
-      }
-    });
-
-    // Do NOT call e.preventDefault() so Chrome shows its own native persistent install prompt automatically
-    window.addEventListener('beforeinstallprompt', (e) => {
-      deferredPrompt = e;
-      installBtn.innerHTML = '<span>&darr; Install App Now</span>';
-    });
-
-    window.addEventListener('appinstalled', () => {
-      deferredPrompt = null;
-      installBtn.classList.add('installed');
-      installBtn.innerHTML = '<span>&#10003; App Installed</span>';
-    });
-
-    installBtn.addEventListener('click', async () => {
+    async function handleInstallTrigger() {
       if (deferredPrompt) {
         deferredPrompt.prompt();
         const choice = await deferredPrompt.userChoice;
         if (choice.outcome === 'accepted') {
           deferredPrompt = null;
+          floatingPill.style.display = 'none';
         }
       } else {
         installModal.classList.add('open');
       }
+    }
+
+    window.addEventListener('load', () => {
+      if (isStandalone) {
+        installBtn.classList.add('installed');
+        installBtn.innerHTML = '<span>&#10003; App Installed</span>';
+        floatingPill.style.display = 'none';
+      } else if (isIos) {
+        floatingPillLabel.textContent = 'Add to Home Screen';
+        floatingPillBtn.textContent = 'Install';
+      }
     });
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      installBtn.innerHTML = '<span>&darr; Install App Now</span>';
+      floatingPillLabel.textContent = 'Install App';
+      floatingPillBtn.textContent = 'Install';
+    });
+
+    window.addEventListener('appinstalled', () => {
+      deferredPrompt = null;
+      floatingPill.style.display = 'none';
+      installBtn.classList.add('installed');
+      installBtn.innerHTML = '<span>&#10003; App Installed</span>';
+    });
+
+    installBtn.addEventListener('click', handleInstallTrigger);
+    floatingPillBtn.addEventListener('click', handleInstallTrigger);
 
     closeModalBtn.addEventListener('click', () => {
       installModal.classList.remove('open');
