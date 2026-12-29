@@ -39,7 +39,7 @@
       color: var(--text-main);
       line-height: 1.6;
       padding: 1rem;
-      padding-bottom: 6.5rem;
+      padding-bottom: 4rem;
     }
 
     .container {
@@ -283,102 +283,6 @@
       font-size: 0.86rem;
       color: var(--text-muted);
       margin-top: 0.25rem;
-    }
-
-    /* Auto-Popup Bottom Install Banner */
-    .pwa-banner {
-      position: fixed;
-      left: 50%;
-      bottom: 1rem;
-      transform: translate(-50%, 150%);
-      width: calc(100% - 1.5rem);
-      max-width: 540px;
-      background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
-      border: 1px solid rgba(56, 189, 248, 0.55);
-      border-radius: 16px;
-      padding: 0.95rem 1.1rem;
-      box-shadow: 0 16px 38px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(56, 189, 248, 0.15);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.85rem;
-      z-index: 1000;
-      transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
-    }
-
-    .pwa-banner.visible {
-      transform: translate(-50%, 0);
-    }
-
-    .pwa-banner-info {
-      display: flex;
-      align-items: center;
-      gap: 0.75rem;
-      min-width: 0;
-    }
-
-    .pwa-app-icon {
-      width: 44px;
-      height: 44px;
-      border-radius: 11px;
-      background: #090d16;
-      border: 1px solid rgba(56, 189, 248, 0.45);
-      color: var(--accent-blue);
-      font-weight: 800;
-      font-size: 1rem;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-    }
-
-    .pwa-banner-text h4 {
-      font-size: 0.92rem;
-      color: #ffffff;
-      font-weight: 700;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .pwa-banner-text p {
-      font-size: 0.78rem;
-      color: var(--text-muted);
-      line-height: 1.35;
-      margin-top: 0.1rem;
-    }
-
-    .pwa-banner-actions {
-      display: flex;
-      align-items: center;
-      gap: 0.45rem;
-      flex-shrink: 0;
-    }
-
-    .pwa-banner-install {
-      background: linear-gradient(135deg, #0284c7, #2563eb);
-      color: #ffffff;
-      border: none;
-      border-radius: 9px;
-      padding: 0.55rem 0.95rem;
-      font-size: 0.84rem;
-      font-weight: 700;
-      cursor: pointer;
-      white-space: nowrap;
-    }
-
-    .pwa-banner-close {
-      background: rgba(148, 163, 184, 0.12);
-      color: var(--text-muted);
-      border: 1px solid rgba(148, 163, 184, 0.22);
-      border-radius: 9px;
-      width: 32px;
-      height: 32px;
-      font-size: 1rem;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
     }
 
     /* Modal / Message Box */
@@ -664,21 +568,6 @@
     </section>
   </div>
 
-  <!-- Auto-Popup Bottom Install Banner -->
-  <aside class="pwa-banner" id="pwaPopupBanner" aria-label="Install Application">
-    <div class="pwa-banner-info">
-      <div class="pwa-app-icon">IA</div>
-      <div class="pwa-banner-text">
-        <h4>Install Archiver Docs App</h4>
-        <p id="pwaBannerSub">Add to your home screen for instant offline access</p>
-      </div>
-    </div>
-    <div class="pwa-banner-actions">
-      <button class="pwa-banner-install" id="bannerInstallBtn" type="button">Install</button>
-      <button class="pwa-banner-close" id="bannerDismissBtn" type="button" aria-label="Dismiss">&times;</button>
-    </div>
-  </aside>
-
   <!-- Install Instructions Modal (Fallback for iOS / Desktop) -->
   <div class="modal-backdrop" id="installModal">
     <div class="modal-box">
@@ -710,78 +599,43 @@
       });
     }
 
-    // 2. Native PWA Install Prompt & Auto-Popup Banner Handler
+    // 2. Allow Google Chrome's Native Built-In Install Banner + Header Button
     let deferredPrompt = null;
     const installBtn = document.getElementById('installAppBtn');
     const installModal = document.getElementById('installModal');
     const closeModalBtn = document.getElementById('closeModalBtn');
 
-    const pwaPopupBanner = document.getElementById('pwaPopupBanner');
-    const pwaBannerSub = document.getElementById('pwaBannerSub');
-    const bannerInstallBtn = document.getElementById('bannerInstallBtn');
-    const bannerDismissBtn = document.getElementById('bannerDismissBtn');
-
     const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
-    const isIos = /iphone|ipad|ipod/i.test(window.navigator.userAgent);
 
-    function showPopupBanner() {
-      if (isStandalone || sessionStorage.getItem('pwaBannerDismissed') === '1') return;
-      if (isIos && !deferredPrompt) {
-        pwaBannerSub.innerHTML = 'Tap <strong>Share</strong> &rarr; <strong>Add to Home Screen</strong>';
-        bannerInstallBtn.textContent = 'How to Add';
+    window.addEventListener('load', () => {
+      if (isStandalone) {
+        installBtn.classList.add('installed');
+        installBtn.innerHTML = '<span>&#10003; App Installed</span>';
       }
-      pwaPopupBanner.classList.add('visible');
-    }
+    });
 
-    function hidePopupBanner() {
-      pwaPopupBanner.classList.remove('visible');
-    }
+    // Do NOT call e.preventDefault() so Chrome shows its own native persistent install prompt automatically
+    window.addEventListener('beforeinstallprompt', (e) => {
+      deferredPrompt = e;
+      installBtn.innerHTML = '<span>&darr; Install App Now</span>';
+    });
 
-    async function triggerNativeInstall() {
+    window.addEventListener('appinstalled', () => {
+      deferredPrompt = null;
+      installBtn.classList.add('installed');
+      installBtn.innerHTML = '<span>&#10003; App Installed</span>';
+    });
+
+    installBtn.addEventListener('click', async () => {
       if (deferredPrompt) {
         deferredPrompt.prompt();
         const choice = await deferredPrompt.userChoice;
         if (choice.outcome === 'accepted') {
           deferredPrompt = null;
-          hidePopupBanner();
         }
       } else {
         installModal.classList.add('open');
       }
-    }
-
-    // Automatically slide up the popup banner shortly after page load
-    window.addEventListener('load', () => {
-      if (isStandalone) {
-        installBtn.classList.add('installed');
-        installBtn.innerHTML = '<span>&#10003; App Installed</span>';
-      } else {
-        setTimeout(showPopupBanner, 700);
-      }
-    });
-
-    window.addEventListener('beforeinstallprompt', (e) => {
-      e.preventDefault();
-      deferredPrompt = e;
-      installBtn.innerHTML = '<span>&darr; Install App Now</span>';
-      pwaBannerSub.textContent = '1-tap install for standalone full-screen mode';
-      bannerInstallBtn.textContent = 'Install';
-      showPopupBanner();
-    });
-
-    window.addEventListener('appinstalled', () => {
-      deferredPrompt = null;
-      hidePopupBanner();
-      installBtn.classList.add('installed');
-      installBtn.innerHTML = '<span>&#10003; App Installed</span>';
-    });
-
-    installBtn.addEventListener('click', triggerNativeInstall);
-    bannerInstallBtn.addEventListener('click', triggerNativeInstall);
-
-    bannerDismissBtn.addEventListener('click', () => {
-      sessionStorage.setItem('pwaBannerDismissed', '1');
-      hidePopupBanner();
     });
 
     closeModalBtn.addEventListener('click', () => {
