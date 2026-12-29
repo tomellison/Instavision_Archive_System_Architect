@@ -1,0 +1,898 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
+  <meta name="theme-color" content="#0b1120" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Archiver Docs" />
+  <title>Instavision Master Archiver v3.31 — System Architecture</title>
+
+  <!-- Inline SVG App Icon for Home Screen & PWA Manifest -->
+  <link id="appleTouchIcon" rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%230b1120'/%3E%3Crect x='24' y='24' width='464' height='464' rx='96' fill='none' stroke='%2338bdf8' stroke-width='16'/%3E%3Ccircle cx='256' cy='230' r='96' fill='none' stroke='%2334d399' stroke-width='20'/%3E%3Ccircle cx='256' cy='230' r='36' fill='%2338bdf8'/%3E%3Cpath d='M130 390 L382 390' stroke='%23fbbf24' stroke-width='22' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <link id="dynamicManifest" rel="manifest" href="" />
+
+  <style>
+    :root {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-2: #1e293b;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --cyan: #38bdf8;
+      --emerald: #34d399;
+      --amber: #fbbf24;
+      --purple: #c084fc;
+      --rose: #fb7185;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 1.25rem;
+    }
+
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 1.4rem;
+    }
+
+    header {
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1.4rem;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+    }
+
+    header h1 {
+      font-size: 1.4rem;
+      color: var(--cyan);
+      letter-spacing: -0.01em;
+    }
+
+    header p {
+      color: var(--muted);
+      font-size: 0.9rem;
+      margin-top: 0.25rem;
+    }
+
+    .header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.65rem;
+    }
+
+    .badge-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+
+    .badge {
+      font-size: 0.76rem;
+      font-weight: 600;
+      padding: 0.3rem 0.7rem;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.12);
+      color: var(--cyan);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+    }
+
+    .badge.green {
+      background: rgba(52, 211, 153, 0.12);
+      color: var(--emerald);
+      border-color: rgba(52, 211, 153, 0.3);
+    }
+
+    .badge.amber {
+      background: rgba(251, 191, 36, 0.12);
+      color: var(--amber);
+      border-color: rgba(251, 191, 36, 0.3);
+    }
+
+    .install-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      background: linear-gradient(135deg, #0284c7 0%, #0ea5e9 100%);
+      color: #ffffff;
+      border: none;
+      border-radius: 10px;
+      padding: 0.6rem 1rem;
+      font-size: 0.86rem;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 4px 14px rgba(14, 165, 233, 0.3);
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .install-btn:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 6px 18px rgba(14, 165, 233, 0.45);
+    }
+
+    /* PWA Install Modal / Banner */
+    .pwa-modal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.82);
+      backdrop-filter: blur(4px);
+      z-index: 999;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+    }
+
+    .pwa-modal.open {
+      display: flex;
+    }
+
+    .pwa-modal-card {
+      background: var(--surface);
+      border: 1px solid var(--cyan);
+      border-radius: 14px;
+      max-width: 480px;
+      width: 100%;
+      padding: 1.4rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.9rem;
+    }
+
+    .pwa-modal-card h3 {
+      color: var(--cyan);
+      font-size: 1.1rem;
+    }
+
+    .pwa-steps {
+      display: flex;
+      flex-direction: column;
+      gap: 0.65rem;
+      font-size: 0.88rem;
+      color: #e2e8f0;
+    }
+
+    .pwa-step-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.75rem;
+    }
+
+    .pwa-step-box strong {
+      color: var(--emerald);
+      display: block;
+      margin-bottom: 0.2rem;
+    }
+
+    .close-modal-btn {
+      align-self: flex-end;
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 0.5rem 1rem;
+      border-radius: 8px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1.35rem;
+    }
+
+    .card h2 {
+      font-size: 1.08rem;
+      color: var(--text);
+      margin-bottom: 1rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    /* Interactive Tabs */
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-bottom: 1.25rem;
+    }
+
+    .tab-btn {
+      background: var(--surface-2);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 0.55rem 0.95rem;
+      border-radius: 8px;
+      font-size: 0.86rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+
+    .tab-btn:hover {
+      color: var(--text);
+      border-color: var(--cyan);
+    }
+
+    .tab-btn.active {
+      background: rgba(56, 189, 248, 0.16);
+      color: var(--cyan);
+      border-color: var(--cyan);
+    }
+
+    .diagram-panel {
+      display: none;
+    }
+
+    .diagram-panel.active {
+      display: block;
+    }
+
+    /* Pipeline Flow Nodes */
+    .flow-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 1rem;
+      align-items: stretch;
+    }
+
+    .node {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1rem;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 0.6rem;
+    }
+
+    .node-step {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      font-weight: 700;
+      color: var(--cyan);
+    }
+
+    .node.green .node-step { color: var(--emerald); }
+    .node.amber .node-step { color: var(--amber); }
+    .node.purple .node-step { color: var(--purple); }
+    .node.rose .node-step { color: var(--rose); }
+
+    .node h3 {
+      font-size: 0.98rem;
+      color: var(--text);
+    }
+
+    .node p {
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+
+    .node code {
+      display: block;
+      background: #090d16;
+      border: 1px solid #1e293b;
+      padding: 0.45rem 0.6rem;
+      border-radius: 6px;
+      font-size: 0.76rem;
+      color: #cbd5e1;
+      overflow-x: auto;
+    }
+
+    /* SVG Architecture Map */
+    .svg-wrap {
+      width: 100%;
+      overflow-x: auto;
+      background: #080d19;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1rem;
+    }
+
+    svg {
+      width: 100%;
+      min-width: 760px;
+      height: auto;
+      display: block;
+    }
+
+    /* Comparison Table */
+    .table-scroll {
+      width: 100%;
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      min-width: 600px;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 0.75rem 0.9rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    th {
+      color: var(--cyan);
+      background: rgba(15, 23, 42, 0.7);
+      font-weight: 600;
+    }
+
+    td {
+      color: #e2e8f0;
+    }
+
+    tr:last-child td {
+      border-bottom: none;
+    }
+
+    .highlight {
+      color: var(--emerald);
+      font-weight: 600;
+    }
+
+    /* Interactive Speed Estimator */
+    .estimator-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 1rem;
+      margin-bottom: 1rem;
+    }
+
+    .control-group {
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+    }
+
+    label {
+      font-size: 0.82rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    select, input[type="range"] {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.5rem;
+      font-size: 0.9rem;
+    }
+
+    .metrics-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 0.85rem;
+      margin-top: 0.75rem;
+    }
+
+    .metric-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.9rem;
+    }
+
+    .metric-box .label {
+      font-size: 0.74rem;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+
+    .metric-box .val {
+      font-size: 1.22rem;
+      font-weight: 700;
+      color: var(--emerald);
+      margin-top: 0.2rem;
+    }
+
+    .metric-box .sub {
+      font-size: 0.76rem;
+      color: var(--muted);
+      margin-top: 0.15rem;
+    }
+
+    footer {
+      text-align: center;
+      font-size: 0.8rem;
+      color: var(--muted);
+      padding-bottom: 1rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Instavision Master Archiver — System Design</h1>
+        <p>Architecture Blueprint: v3.31 Single-Pass .TS Concatenation, Auto-DST &amp; Smart Disk Guard</p>
+      </div>
+      <div class="header-actions">
+        <div class="badge-row">
+          <span class="badge">v3.31 PWA</span>
+          <span class="badge green">O(N) Single-Pass</span>
+          <span class="badge amber">Auto-DST</span>
+        </div>
+        <button id="installAppBtn" class="install-btn" onclick="handleInstallClick()">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="min-width:16px;">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="7 10 12 15 17 10"></polyline>
+            <line x1="12" y1="15" x2="12" y2="3"></line>
+          </svg>
+          Install Mobile App
+        </button>
+      </div>
+    </header>
+
+    <!-- PWA Installation Guide Modal -->
+    <div id="pwaModal" class="pwa-modal" onclick="if(event.target===this) closePwaModal()">
+      <div class="pwa-modal-card">
+        <h3>Save as a Standalone Mobile App</h3>
+        <div class="pwa-steps">
+          <div class="pwa-step-box">
+            <strong>1. Host Over HTTPS (Required by iOS &amp; Android)</strong>
+            Mobile browsers only show the native "Install App" prompt when served over HTTPS (not <code>file://</code>). Drop this single HTML file onto any free static host (GitHub Pages, Cloudflare Pages, or Netlify Drop) or serve it on your LAN.
+          </div>
+          <div class="pwa-step-box">
+            <strong>2. Android (Chrome / Edge / Brave)</strong>
+            Tap the <strong>⋮ Menu</strong> in the top-right corner and select <strong>"Install app"</strong> or <strong>"Add to Home screen"</strong>. It installs with its custom app icon and opens full-screen without browser bars.
+          </div>
+          <div class="pwa-step-box">
+            <strong>3. iPhone / iPad (Safari)</strong>
+            Tap the <strong>Share icon (square with upward arrow)</strong> at the bottom of Safari, scroll down, and tap <strong>"Add to Home Screen"</strong>.
+          </div>
+        </div>
+        <button class="close-modal-btn" onclick="closePwaModal()">Got It</button>
+      </div>
+    </div>
+
+    <!-- Interactive Architecture Diagram Tabs -->
+    <section class="card">
+      <h2>System Architecture &amp; Data Flow Blueprint</h2>
+      <div class="tabs">
+        <button class="tab-btn active" onclick="switchTab('tab-svg', this)">1. End-to-End Architecture Diagram</button>
+        <button class="tab-btn" onclick="switchTab('tab-phases', this)">2. Execution Pipeline Stages</button>
+        <button class="tab-btn" onclick="switchTab('tab-v4', this)">3. v4.0 Open-Source Roadmap</button>
+      </div>
+
+      <!-- Tab 1: Visual SVG System Architecture -->
+      <div id="tab-svg" class="diagram-panel active">
+        <div class="svg-wrap">
+          <svg viewBox="0 0 980 430" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <marker id="arrow-cyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/>
+              </marker>
+              <marker id="arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399"/>
+              </marker>
+              <marker id="arrow-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#fbbf24"/>
+              </marker>
+            </defs>
+
+            <!-- Background Zone Boxes -->
+            <rect x="15" y="15" width="215" height="400" rx="12" fill="#0f172a" stroke="#334155"/>
+            <text x="122" y="40" fill="#94a3b8" font-size="12" font-weight="bold" text-anchor="middle">INPUT &amp; PRE-FLIGHT</text>
+
+            <rect x="255" y="15" width="230" height="400" rx="12" fill="#0f172a" stroke="#334155"/>
+            <text x="370" y="40" fill="#38bdf8" font-size="12" font-weight="bold" text-anchor="middle">PHASE 1: SINGLE-PASS STITCH</text>
+
+            <rect x="510" y="15" width="245" height="400" rx="12" fill="#0f172a" stroke="#334155"/>
+            <text x="632" y="40" fill="#34d399" font-size="12" font-weight="bold" text-anchor="middle">PHASE 2: HYBRID GPU + RECOVERY</text>
+
+            <rect x="780" y="15" width="185" height="400" rx="12" fill="#0f172a" stroke="#334155"/>
+            <text x="872" y="40" fill="#fbbf24" font-size="12" font-weight="bold" text-anchor="middle">PHASE 3: OUTPUT</text>
+
+            <!-- Input Nodes -->
+            <rect x="30" y="60" width="185" height="78" rx="8" fill="#1e293b" stroke="#38bdf8"/>
+            <text x="122" y="83" fill="#f1f5f9" font-size="12" font-weight="bold" text-anchor="middle">Camera UTC Folders</text>
+            <text x="122" y="101" fill="#94a3b8" font-size="10" text-anchor="middle">.YYYY_MM_DD / HH (00..23)</text>
+            <text x="122" y="117" fill="#38bdf8" font-size="10" text-anchor="middle">*.m3u8 + *.ts Segments</text>
+
+            <rect x="30" y="160" width="185" height="90" rx="8" fill="#1e293b" stroke="#fbbf24"/>
+            <text x="122" y="183" fill="#fbbf24" font-size="12" font-weight="bold" text-anchor="middle">Smart Disk Space Guard</text>
+            <text x="122" y="201" fill="#cbd5e1" font-size="10" text-anchor="middle">Pre-scans exact .ts byte sum</text>
+            <text x="122" y="217" fill="#cbd5e1" font-size="10" text-anchor="middle">Pauses if Free &lt; Peak + 0.5GB</text>
+            <text x="122" y="233" fill="#94a3b8" font-size="10" text-anchor="middle">Re-checks on ENTER</text>
+
+            <rect x="30" y="272" width="185" height="75" rx="8" fill="#1e293b" stroke="#c084fc"/>
+            <text x="122" y="295" fill="#c084fc" font-size="12" font-weight="bold" text-anchor="middle">Auto-DST Engine</text>
+            <text x="122" y="313" fill="#cbd5e1" font-size="10" text-anchor="middle">.NET Central Standard Time</text>
+            <text x="122" y="329" fill="#cbd5e1" font-size="10" text-anchor="middle">UTC-5 (CDT) / UTC-6 (CST)</text>
+
+            <!-- Phase 1 Nodes -->
+            <rect x="272" y="60" width="196" height="90" rx="8" fill="#1e293b" stroke="#38bdf8"/>
+            <text x="370" y="83" fill="#f1f5f9" font-size="12" font-weight="bold" text-anchor="middle">In-Memory Manifest Indexer</text>
+            <text x="370" y="101" fill="#94a3b8" font-size="10" text-anchor="middle">Parses #EXTINF durations</text>
+            <text x="370" y="117" fill="#cbd5e1" font-size="10" text-anchor="middle">Writes concat_list.txt</text>
+            <text x="370" y="133" fill="#cbd5e1" font-size="10" text-anchor="middle">Writes ffmetadata.txt</text>
+
+            <rect x="272" y="185" width="196" height="105" rx="8" fill="#1e293b" stroke="#34d399" stroke-width="1.5"/>
+            <text x="370" y="208" fill="#34d399" font-size="12" font-weight="bold" text-anchor="middle">Single-Pass FFmpeg Mux</text>
+            <text x="370" y="226" fill="#cbd5e1" font-size="10" text-anchor="middle">-f concat -c copy (Zero Encode)</text>
+            <text x="370" y="242" fill="#cbd5e1" font-size="10" text-anchor="middle">Injects CDT/CST Chapters</text>
+            <text x="370" y="258" fill="#34d399" font-size="10" text-anchor="middle">0 Temp Hourly MKVs Created</text>
+            <text x="370" y="274" fill="#94a3b8" font-size="10" text-anchor="middle">1x Sequential Disk Write</text>
+
+            <rect x="272" y="315" width="196" height="75" rx="8" fill="#1e293b" stroke="#64748b"/>
+            <text x="370" y="338" fill="#f1f5f9" font-size="11" font-weight="bold" text-anchor="middle">Mode 2 Branch (Copy Only)</text>
+            <text x="370" y="356" fill="#94a3b8" font-size="10" text-anchor="middle">Outputs directly to Final MKV</text>
+            <text x="370" y="372" fill="#34d399" font-size="10" text-anchor="middle">Skips Phase 2 Compression</text>
+
+            <!-- Phase 2 Nodes -->
+            <rect x="528" y="60" width="210" height="95" rx="8" fill="#1e293b" stroke="#34d399"/>
+            <text x="633" y="83" fill="#34d399" font-size="12" font-weight="bold" text-anchor="middle">Hardware GPU HEVC Encoder</text>
+            <text x="633" y="101" fill="#cbd5e1" font-size="10" text-anchor="middle">NVENC / AMD AMF / Intel QSV</text>
+            <text x="633" y="117" fill="#cbd5e1" font-size="10" text-anchor="middle">CQ/QP 33 | No B-Frames (-bf 0)</text>
+            <text x="633" y="133" fill="#94a3b8" font-size="10" text-anchor="middle">Stall Watchdog (15-tick guard)</text>
+
+            <rect x="528" y="185" width="210" height="95" rx="8" fill="#1e293b" stroke="#fb7185"/>
+            <text x="633" y="208" fill="#fb7185" font-size="12" font-weight="bold" text-anchor="middle">Adaptive CPU Gap Bridge</text>
+            <text x="633" y="226" fill="#cbd5e1" font-size="10" text-anchor="middle">Triggered on GPU stall/corrupt frame</text>
+            <text x="633" y="242" fill="#cbd5e1" font-size="10" text-anchor="middle">libx265 CRF 32 bridges gap + 60s</text>
+            <text x="633" y="258" fill="#94a3b8" font-size="10" text-anchor="middle">Resumes GPU pass cleanly</text>
+
+            <rect x="528" y="305" width="210" height="85" rx="8" fill="#1e293b" stroke="#38bdf8"/>
+            <text x="633" y="328" fill="#38bdf8" font-size="12" font-weight="bold" text-anchor="middle">Append-AndPruneSegment</text>
+            <text x="633" y="346" fill="#cbd5e1" font-size="10" text-anchor="middle">Glues chunk to rolling HEVC file</text>
+            <text x="633" y="362" fill="#34d399" font-size="10" text-anchor="middle">Deletes chunk &amp; raw master early</text>
+
+            <!-- Phase 3 Nodes -->
+            <rect x="795" y="95" width="155" height="115" rx="8" fill="#1e293b" stroke="#fbbf24"/>
+            <text x="872" y="120" fill="#fbbf24" font-size="12" font-weight="bold" text-anchor="middle">Master Archive MKV</text>
+            <text x="872" y="140" fill="#cbd5e1" font-size="10" text-anchor="middle">~65% Size Reduction</text>
+            <text x="872" y="156" fill="#cbd5e1" font-size="10" text-anchor="middle">Searchable Hour Chapters</text>
+            <text x="872" y="172" fill="#cbd5e1" font-size="10" text-anchor="middle">CDT/CST Accurate Labels</text>
+            <text x="872" y="190" fill="#34d399" font-size="10" text-anchor="middle">Zero Temp Scratch Left</text>
+
+            <rect x="795" y="245" width="155" height="110" rx="8" fill="#1e293b" stroke="#38bdf8"/>
+            <text x="872" y="270" fill="#38bdf8" font-size="12" font-weight="bold" text-anchor="middle">Disk Telemetry Audit</text>
+            <text x="872" y="290" fill="#cbd5e1" font-size="10" text-anchor="middle">Source vs Final GB</text>
+            <text x="872" y="306" fill="#cbd5e1" font-size="10" text-anchor="middle">Peak Scratch Watermark</text>
+            <text x="872" y="322" fill="#cbd5e1" font-size="10" text-anchor="middle">Net Disk Consumed</text>
+
+            <!-- Connectors -->
+            <line x1="215" y1="98" x2="268" y2="98" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrow-cyan)"/>
+            <line x1="215" y1="310" x2="268" y2="130" stroke="#c084fc" stroke-width="1.5" stroke-dasharray="4" marker-end="url(#arrow-cyan)"/>
+            <line x1="370" y1="150" x2="370" y2="181" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrow-cyan)"/>
+            <line x1="468" y1="220" x2="524" y2="115" stroke="#34d399" stroke-width="2" marker-end="url(#arrow-green)"/>
+            <line x1="370" y1="290" x2="370" y2="311" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow-cyan)"/>
+            <line x1="633" y1="155" x2="633" y2="181" stroke="#fb7185" stroke-width="1.5" stroke-dasharray="4" marker-end="url(#arrow-amber)"/>
+            <line x1="633" y1="280" x2="633" y2="301" stroke="#38bdf8" stroke-width="1.5" marker-end="url(#arrow-cyan)"/>
+            <line x1="738" y1="140" x2="791" y2="140" stroke="#fbbf24" stroke-width="2" marker-end="url(#arrow-amber)"/>
+            <line x1="738" y1="330" x2="791" y2="295" stroke="#38bdf8" stroke-width="1.5" marker-end="url(#arrow-cyan)"/>
+          </svg>
+        </div>
+      </div>
+
+      <!-- Tab 2: Detailed Stage Breakdown -->
+      <div id="tab-phases" class="diagram-panel">
+        <div class="flow-grid">
+          <div class="node amber">
+            <span class="node-step">Stage 0 — Pre-Flight Guard</span>
+            <h3>Smart Disk Footprint Audit</h3>
+            <p>Recursively sums raw <code>.ts</code> byte volume across the target date window before allocating files. Pauses execution if drive headroom falls below Peak Requirement + 512 MB buffer.</p>
+            <code>Ensure-SufficientDiskSpace()</code>
+          </div>
+          <div class="node">
+            <span class="node-step">Stage 1 — Manifest &amp; DST</span>
+            <h3>Zero-Temp Playlist Parsing</h3>
+            <p>Reads <code>#EXTINF:</code> durations directly from each hour's <code>.m3u8</code> file and converts UTC folder names to Central Time (<code>CDT</code>/<code>CST</code>) via <code>System.TimeZoneInfo</code>.</p>
+            <code>ConvertTimeFromUtc($Utc, "Central Standard Time")</code>
+          </div>
+          <div class="node green">
+            <span class="node-step">Stage 2 — Single-Pass Mux</span>
+            <h3>Direct .TS Stream Copy</h3>
+            <p>Bypasses intermediate hourly MKVs and rolling re-writes. FFmpeg concatenates all <code>.ts</code> clips and injects chapter markers in one sequential disk pass.</p>
+            <code>ffmpeg -f concat -i concat_list.txt -c copy</code>
+          </div>
+          <div class="node purple">
+            <span class="node-step">Stage 3 — Hybrid Encode</span>
+            <h3>GPU Acceleration + CPU Bridge</h3>
+            <p>Encodes HEVC via NVENC/AMF/QSV. If corrupted packets freeze the GPU driver, a 15-tick watchdog triggers a 60s <code>libx265</code> software bridge and prunes chunks immediately.</p>
+            <code>Append-AndPruneSegment()</code>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 3: Future v4.0 Local NVR & AI Vision Roadmap -->
+      <div id="tab-v4" class="diagram-panel">
+        <div class="flow-grid">
+          <div class="node rose">
+            <span class="node-step">v4.0 Milestone 1 — Hardware</span>
+            <h3>UART &amp; SoC Firmware Extraction</h3>
+            <p>Connect 3.3V USB-to-TTL to PCB UART pads, dump SPI NOR flash via U-Boot/CH341A, and inspect partitions with <code>binwalk</code> to verify OpenIPC / Thingino compatibility.</p>
+            <code>binwalk -e spi_flash_dump.bin</code>
+          </div>
+          <div class="node">
+            <span class="node-step">v4.0 Milestone 2 — Ingestion</span>
+            <h3>Local MediaMTX Stream Router</h3>
+            <p>Replace outbound TLS 1.3 vendor cloud calls with local RTSP/WebRTC streaming on the camera into a self-hosted <strong>MediaMTX</strong> or <strong>go2rtc</strong> broker.</p>
+            <code>rtsp://camera-ip:554/stream0 -&gt; MediaMTX</code>
+          </div>
+          <div class="node green">
+            <span class="node-step">v4.0 Milestone 3 — AI Vision</span>
+            <h3>Local Object Detection Microservice</h3>
+            <p>Run Dockerized <strong>Frigate NVR</strong> or a Python <strong>YOLOv8 / OpenCV</strong> worker consuming MediaMTX streams for person, package, and animal detection with zero SaaS fees.</p>
+            <code>YOLOv8 Inference -&gt; Local SQLite / Webhook</code>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Interactive Speed & I/O Estimator -->
+    <section class="card">
+      <h2>Interactive Speed &amp; Storage Estimator (v3.31 vs Older Versions)</h2>
+      <div class="estimator-grid">
+        <div class="control-group">
+          <label for="daysInput">Days of Footage: <span id="daysLabel">3 Days (72 Hours)</span></label>
+          <input type="range" id="daysInput" min="1" max="14" value="3" oninput="updateEstimator()" />
+        </div>
+        <div class="control-group">
+          <label for="driveInput">Storage Drive Type</label>
+          <select id="driveInput" onchange="updateEstimator()">
+            <option value="nvme" selected>NVMe SSD (~1,500 MB/s sequential)</option>
+            <option value="sata">SATA SSD (~450 MB/s sequential)</option>
+            <option value="hdd">External USB 3.0 HDD (~110 MB/s)</option>
+          </select>
+        </div>
+        <div class="control-group">
+          <label for="modeInput">Execution Mode</label>
+          <select id="modeInput" onchange="updateEstimator()">
+            <option value="mode2" selected>Mode 2: Lossless Copy Only (-c copy)</option>
+            <option value="mode1">Mode 1: Full Stitch + GPU HEVC Compress</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="metrics-row">
+        <div class="metric-box">
+          <div class="label">Estimated Raw Footage</div>
+          <div class="val" id="rawSizeVal">12.6 GB</div>
+          <div class="sub">~4.2 GB per 24h camera day</div>
+        </div>
+        <div class="metric-box">
+          <div class="label">v3.31 Estimated Time</div>
+          <div class="val" id="v331TimeVal">~18 sec</div>
+          <div class="sub" id="v331Sub">Single-pass O(N) disk write</div>
+        </div>
+        <div class="metric-box">
+          <div class="label">v3.30 Rolling Time</div>
+          <div class="val" id="v330TimeVal" style="color: var(--amber);">~4.2 min</div>
+          <div class="sub">O(N²) repeated master rewrites</div>
+        </div>
+        <div class="metric-box">
+          <div class="label">Peak Temp Scratch Used</div>
+          <div class="val" id="scratchVal" style="color: var(--cyan);">0.00 GB</div>
+          <div class="sub" id="scratchSub">Zero intermediate MKVs</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Version Architecture Comparison Matrix -->
+    <section class="card">
+      <h2>Architecture Evolution Matrix</h2>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Capability</th>
+              <th>v3.27 (Original)</th>
+              <th>v3.30 (Rolling Append)</th>
+              <th>v3.31 (Current Single-Pass)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Phase 1 Disk I/O Pattern</strong></td>
+              <td>2x full copy (Hourly MKVs + Concat)</td>
+              <td>O(N²) repeated master re-copies</td>
+              <td class="highlight">1x single sequential pass (Fastest)</td>
+            </tr>
+            <tr>
+              <td><strong>Temp Hourly MKV Files</strong></td>
+              <td>24 files/day (~100% extra space)</td>
+              <td>1 rolling file (~100% extra space)</td>
+              <td class="highlight">0 files (0 MB temp video scratch)</td>
+            </tr>
+            <tr>
+              <td><strong>Timezone &amp; DST Handling</strong></td>
+              <td>Static <code>-5</code> hours (off in winter)</td>
+              <td>Auto Central Time (CDT/CST)</td>
+              <td class="highlight">Auto Central Time (CDT/CST)</td>
+            </tr>
+            <tr>
+              <td><strong>Chapter Timing Source</strong></td>
+              <td><code>ffprobe</code> on each temp MKV</td>
+              <td><code>ffprobe</code> on each temp MKV</td>
+              <td class="highlight">Instant in-memory <code>.m3u8</code> #EXTINF</td>
+            </tr>
+            <tr>
+              <td><strong>Low Disk Space Protection</strong></td>
+              <td>None (crashes mid-run)</td>
+              <td>Interactive pause + re-check guard</td>
+              <td class="highlight">Interactive pause + tighter threshold</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <footer>
+      Instavision Benchmarked Master Archiver PWA • Self-Contained Single-File Architecture
+    </footer>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. SELF-CONTAINED PWA MANIFEST & SERVICE WORKER INITIALIZER
+    // =========================================================================
+    let deferredInstallPrompt = null;
+
+    (function initSelfContainedPWA() {
+      const iconDataUri = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%230b1120'/%3E%3Crect x='24' y='24' width='464' height='464' rx='96' fill='none' stroke='%2338bdf8' stroke-width='16'/%3E%3Ccircle cx='256' cy='230' r='96' fill='none' stroke='%2334d399' stroke-width='20'/%3E%3Ccircle cx='256' cy='230' r='36' fill='%2338bdf8'/%3E%3Cpath d='M130 390 L382 390' stroke='%23fbbf24' stroke-width='22' stroke-linecap='round'/%3E%3C/svg%3E";
+
+      const manifestObj = {
+        name: "Instavision Master Archiver System Design",
+        short_name: "Archiver Docs",
+        description: "Interactive v3.31 Architecture Blueprint, Speed Estimator & v4.0 Open-Source NVR Roadmap",
+        start_url: window.location.href,
+        display: "standalone",
+        background_color: "#0b1120",
+        theme_color: "#0b1120",
+        orientation: "any",
+        icons: [
+          {
+            src: iconDataUri,
+            sizes: "512x512",
+            type: "image/svg+xml",
+            purpose: "any maskable"
+          }
+        ]
+      };
+
+      const manifestBlob = new Blob([JSON.stringify(manifestObj)], { type: "application/manifest+json" });
+      const manifestUrl = URL.createObjectURL(manifestBlob);
+      const manifestLink = document.getElementById("dynamicManifest");
+      if (manifestLink) {
+        manifestLink.setAttribute("href", manifestUrl);
+      }
+
+      // Register inline Service Worker when served over HTTPS or localhost
+      if ("serviceWorker" in navigator && (window.location.protocol === "https:" || window.location.hostname === "localhost")) {
+        const swCode = `
+          const CACHE_NAME = 'archiver-docs-v331';
+          self.addEventListener('install', (e) => {
+            e.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll([self.location.href])));
+            self.skipWaiting();
+          });
+          self.addEventListener('fetch', (e) => {
+            e.respondWith(caches.match(e.request).then((res) => res || fetch(e.request)));
+          });
+        `;
+        const swBlob = new Blob([swCode], { type: "application/javascript" });
+        const swUrl = URL.createObjectURL(swBlob);
+        navigator.serviceWorker.register(swUrl).catch(() => {});
+      }
+    })();
+
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      const btn = document.getElementById("installAppBtn");
+      if (btn) btn.innerHTML = "&#11015; Install App Now";
+    });
+
+    function handleInstallClick() {
+      if (deferredInstallPrompt) {
+        deferredInstallPrompt.prompt();
+        deferredInstallPrompt.userChoice.then(() => {
+          deferredInstallPrompt = null;
+        });
+      } else {
+        document.getElementById("pwaModal").classList.add("open");
+      }
+    }
+
+    function closePwaModal() {
+      document.getElementById("pwaModal").classList.remove("open");
+    }
+
+    // =========================================================================
+    // 2. INTERACTIVE TABS & SPEED ESTIMATOR LOGIC
+    // =========================================================================
+    function switchTab(panelId, btn) {
+      document.querySelectorAll('.diagram-panel').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById(panelId).classList.add('active');
+      btn.classList.add('active');
+    }
+
+    function formatDuration(seconds) {
+      if (seconds < 60) return `~${Math.max(2, Math.round(seconds))} sec`;
+      const mins = seconds / 60;
+      if (mins < 60) return `~${mins.toFixed(1)} min`;
+      const hrs = mins / 60;
+      return `~${hrs.toFixed(1)} hrs`;
+    }
+
+    function updateEstimator() {
+      const days = parseInt(document.getElementById('daysInput').value, 10);
+      const drive = document.getElementById('driveInput').value;
+      const mode = document.getElementById('modeInput').value;
+
+      document.getElementById('daysLabel').textContent = `${days} Day${days > 1 ? 's' : ''} (${days * 24} Hours)`;
+
+      const gbPerDay = 4.2;
+      const totalGB = days * gbPerDay;
+      const totalMB = totalGB * 1024;
+      const hours = days * 24;
+
+      const driveSpeeds = {
+        nvme: 650,
+        sata: 280,
+        hdd: 75
+      };
+      const speedMBs = driveSpeeds[drive];
+
+      const clipOpenOverhead = hours * 360 * 0.012;
+      let v331Seconds = (totalMB / speedMBs) + clipOpenOverhead;
+
+      const avgHourMB = totalMB / hours;
+      const rollingRewritesMB = avgHourMB * (hours * (hours + 1) / 2);
+      let v330Seconds = ((totalMB + rollingRewritesMB) / speedMBs) + (hours * 0.6);
+
+      if (mode === 'mode1') {
+        const gpuEncodeSeconds = days * 290;
+        v331Seconds += gpuEncodeSeconds;
+        v330Seconds += gpuEncodeSeconds;
+
+        document.getElementById('scratchVal').textContent = `${totalGB.toFixed(1)} GB`;
+        document.getElementById('scratchSub').textContent = '1x raw master (purged pre-finalize)';
+        document.getElementById('v331Sub').textContent = 'Single-pass stitch + GPU HEVC';
+      } else {
+        document.getElementById('scratchVal').textContent = '0.00 GB';
+        document.getElementById('scratchSub').textContent = 'Zero intermediate MKVs';
+        document.getElementById('v331Sub').textContent = 'Single-pass O(N) disk write';
+      }
+
+      document.getElementById('rawSizeVal').textContent = `${totalGB.toFixed(1)} GB`;
+      document.getElementById('v331TimeVal').textContent = formatDuration(v331Seconds);
+      document.getElementById('v330TimeVal').textContent = formatDuration(v330Seconds);
+    }
+
+    updateEstimator();
+  </script>
+</body>
+</html>
