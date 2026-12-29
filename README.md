@@ -1,118 +1,21 @@
-# Instavision Master Archiver & Local NVR Ecosystem
 
-![Version](https://img.shields.io/badge/Version-3.31_Production-38bdf8?style=flat-square)
-![Platform](https://img.shields.io/badge/Platform-Windows_PowerShell_%7C_PWA-34d399?style=flat-square)
-![Target](https://img.shields.io/badge/Roadmap-v4.0_Local_NVR_%26_AI_Vision-fbbf24?style=flat-square)
-
-A high-efficiency, local video archiving pipeline and interactive Progressive Web App (PWA) documentation system engineered to eliminate cloud subscription dependencies, automate Daylight Saving Time (DST) chapter indexing, and prepare for full hardware takeover in **v4.0**.
-
----
-
-## 📁 Repository Structure
-
-| File / Asset | Role & Description |
-| :--- | :--- |
-| **`Instavision_Archiver_v3.31.ps1`** | Single-pass `.TS` archive compiler, auto-DST chapter indexer, and hybrid GPU/CPU compressor |
-| **`index.html`** | Self-contained interactive System Design PWA, architecture diagram, and speed/storage estimator |
-| **`README.md`** | System architecture documentation, v4.0 hardware roadmap, and Docker starter stack |
-
----
-
-## 🏗️ Current Architecture (v3.31)
-
-### 1. Pipeline Data Flow
-
-1. **Input & Pre-Flight Smart Disk Guard**
-   * Scans camera UTC folders (`.YYYY_MM_DD\HH` from `00` to `23`) for `.m3u8` playlists and `.ts` video segments.
-   * Sums exact source byte volume before allocating files and pauses execution if free space falls below `Peak Requirement + 0.5 GB`.
-2. **In-Memory Manifest Indexer + Auto-DST Engine**
-   * Parses `#EXTINF:` segment durations directly from `.m3u8` playlists in memory (`0` `ffprobe` overhead).
-   * Converts UTC folder timestamps into Central Time (`CDT` UTC-5 / `CST` UTC-6) via `.NET` `[System.TimeZoneInfo]` and generates `concat_list.txt` + `ffmetadata.txt`.
-3. **Phase 1: Single-Pass Direct `.TS` Stream Copy**
-   * Executes `ffmpeg -f concat -c copy` in **one sequential $O(N)$ disk write** with **0 intermediate hourly `.mkv` files** (`0 MB` temp video scratch).
-   * **Mode 2 (`Running copy`):** Outputs directly to the final `.mkv` archive and skips Phase 2.
-4. **Phase 2: Hybrid GPU HEVC + Adaptive CPU Bridge (Modes 1 & 3)**
-   * Encodes video via **NVIDIA NVENC**, **AMD AMF**, or **Intel QuickSync** (`CQ/QP 33`, `-bf 0`).
-   * A 15-tick stall watchdog detects corrupted packets or driver freezes, deploys a 60-second `libx265 CRF 32` software CPU bridge over the anomaly, and resumes GPU encoding.
-   * `Append-AndPruneSegment()` welds recovery chunks incrementally and deletes `_temp_raw_master.mkv` before finalization.
-5. **Phase 3: Metadata Injection & Disk Telemetry Audit**
-   * Embeds searchable `CDT`/`CST` hourly chapters into the final `.mkv` and outputs a complete disk usage report (Source GB, Final GB, % Saved, Peak Scratch GB, and Net Disk Consumed).
-
-### 2. Version Evolution Matrix
-
-| Feature / Subsystem | v3.27 (Legacy) | v3.30 (Rolling Append) | v3.31 (Current Production) |
-| :--- | :--- | :--- | :--- |
-| **Phase 1 Disk I/O** | 2x full copy (Hourly MKVs + Concat) | $O(N^2)$ repeated master rewrites | **1x single sequential pass ($O(N)$)** |
-| **Temp Scratch Space** | 24 hourly `.mkv` files (~100% overhead) | 1 rolling `.mkv` (~100% overhead) | **0 temp video files (0 MB scratch)** |
-| **Timezone & DST** | Static `-5` hours (off in winter) | Auto Central Time (`CDT`/`CST`) | **Auto Central Time (`CDT`/`CST`)** |
-| **Chapter Indexing** | `ffprobe` on every hourly `.mkv` | `ffprobe` on every hourly `.mkv` | **Instant in-memory `.m3u8` parsing** |
-| **Disk Space Safety** | None (fails mid-run if full) | Interactive pause & re-check | **Interactive pause + tighter threshold** |
-
----
-
-## 🚀 Quick Start & Usage
-
-### Running the Archiver Script (`v3.31`)
-Execute from **Command Prompt (CMD)** or **PowerShell**:
-%%LMDX_PARSER_PROTECT%%```cmd
-powershell.exe -NoExit -ExecutionPolicy Bypass -File "Instavision_Archiver_v3.31.ps1"
-%%LMDX_PARSER_PROTECT%%```
-
-* **Mode 1 (`RUNNING ALL`):** Single-pass lossless stitch + hybrid GPU/CPU HEVC compression (~65% file size reduction) + automatic raw master purge.
-* **Mode 2 (`Running copy`):** Single-pass lossless stream copy (`-c copy`) with searchable `CDT`/`CST` chapters. Purely disk-I/O bound (~15–25s per 24h day on NVMe SSD).
-* **Mode 3 (`Running conversion`):** Compresses an existing `_temp_raw_master.mkv` timeline.
-
-### Installing the Interactive System Design PWA
-1. Host `index.html` over **HTTPS** (e.g., GitHub Pages via **Settings → Pages → Branch: `main`**).
-2. Open `https://<username>.github.io/instavision-archiver-docs/` on your mobile browser:
-   * **Android (Chrome/Edge):** Tap **Install Mobile App** in the header (or **⋮ → Install app**).
-   * **iOS (Safari):** Tap **Share → Add to Home Screen**.
-
----
-
-## 🛠️ Roadmap: Version 4.0 (Full Local Control & AI Vision)
-
-The primary objective for **v4.0** is bypassing the locked, white-label outbound TLS 1.3 vendor cloud ecosystem to achieve 100% local hardware ownership, real-time RTSP streaming, and self-hosted machine-learning object detection.
-
-### Milestone 1: Hardware Teardown & Bootloader Access
-- [ ] **PCB & SoC Identification:** Open camera housing to document main SoC markings (e.g., Ingenic T31/T40, Anyka AK3918, SigmaStar SSC337/338, HiSilicon/Goke), image sensor model, and SPI NOR/NAND flash chip.
-- [ ] **UART Serial Console:** Solder/probe `TX`, `RX`, and `GND` pads using a **3.3V USB-to-TTL adapter** (`115200` baud) to capture U-Boot and kernel boot logs.
-- [ ] **Full SPI Flash Backup:** Interrupt U-Boot at power-on (or use a **CH341A** SOIC8 programmer clip) to dump a bit-for-bit backup of all MTD partitions (`boot`, `kernel`, `rootfs`, `config`, `factory`).
-
-### Milestone 2: Firmware Reverse Engineering & Open-Source OS
-- [ ] **Binary Analysis:** Extract stock `.bin` / flash dump using `binwalk -e` to inspect `/etc/init.d/rcS`, sensor `.ko` drivers, and Wi-Fi modules.
-- [ ] **Open-Source Firmware Migration:** Evaluate compatibility with **Thingino** or **OpenIPC** for the identified SoC/sensor pair to enable root SSH, local WebUI, and native RTSP/WebRTC streaming without outbound vendor cloud calls.
-
-### Milestone 3: Local Stream Broker & AI Microservices
-- [ ] **MediaMTX / go2rtc Ingestion:** Route local camera RTSP streams into **MediaMTX** to serve zero-latency WebRTC/RTSP/HLS feeds across the LAN and to the v4.0 mobile PWA dashboard.
-- [ ] **Local Computer Vision Pipeline:** Deploy Dockerized **Frigate NVR** or a custom Python **YOLOv8 / OpenCV** inference microservice on local GPU/CPU hardware to detect **persons, packages, and animals** with local SQLite event logging and webhook alerts—eliminating all recurring SaaS fees.
-- [ ] **Optional Native Wrapper (Capacitor / Tauri):** Wrap the PWA frontend only if direct low-level hardware access (BLE provisioning, raw UDP subnet discovery, or USB serial flashing) is required for open-source community distribution.
-
----
-
-## 🐳 v4.0 Starter Stack (`docker-compose.yml`)
-
-Once your camera is running open-source RTSP firmware (Thingino / OpenIPC), deploy this local microservices stack to ingest the stream, run local AI object detection (person, package, animal), and expose WebRTC feeds to your mobile PWA:
-
-%%LMDX_PARSER_PROTECT%%```yaml
-version: "3.9"
+Instavision Master Archiver & Local NVR EcosystemA high-efficiency, local video archiving pipeline and interactive Progressive Web App (PWA) documentation system engineered to eliminate cloud subscription dependencies, automate Daylight Saving Time (DST) chapter indexing, and prepare for full hardware takeover in v4.0.📁 Repository StructureFile / Asset.Vk1lqb{-webkit-border-after:var(--NheHXd--zxOjtb,1px solid var(--gS5jXb));border-block-end:var(--NheHXd--zxOjtb,1px solid var(--gS5jXb));inline-size:var(--sds-next-table-cell-inline-size,auto);min-inline-size:var(--sds-next-table-cell-min-inline-size,4em);max-inline-size:var(--NheHXd--dwHlGd,none);vertical-align:var(--NheHXd--k9uZzc,top);color:var(--NheHXd--izoTJ,var(--bbQxAb));font-family:var(--LI4Bo);font-size:var(--Mhs7de);font-weight:var(--ofwUBc);line-height:var(--XWv1if)}.Vk1lqb .n6owBd{-webkit-margin-after:0;margin-block-end:0}.Vk1lqb .QJQYGf,.Vk1lqb .QJQYGf~.A9rHGd,.Vk1lqb .jLNaPc,.Vk1lqb .jLNaPc~.A9rHGd{-webkit-margin-before:2px;margin-block-start:2px}:where(.Vk1lqb){padding-block:12px;padding-inline:0}:where(.Vk1lqb:not(:last-child)){-webkit-padding-end:var(--sds-next-table-cell-inline-end,12px);padding-inline-end:var(--sds-next-table-cell-inline-end,12px)}.Vk1lqb:first-child{max-inline-size:var(--NheHXd--v9vwh,var(--NheHXd--dwHlGd,none))}.rtdNr{min-inline-size:0}.Vk1lqb.rtdNr{-webkit-padding-end:0;padding-inline-end:0;inline-size:0}.GrUg0b{min-inline-size:2em}.T1dQYc{text-align:start}.cVyvwd{text-align:end}.agwwy{text-align:center}.QN6bte{vertical-align:top}.auqZhb{vertical-align:middle}.py38Pd{vertical-align:bottom}.HL1lFd{color:var(--IXoxUe);font-family:var(--YfiKf);font-size:var(--gOs6Bf);font-weight:var(--MzKBpd);line-height:var(--punZlc);letter-spacing:0.1px}:where(.HL1lFd){-webkit-margin-after:12px;margin-block-end:12px}.HUXYj{font-family:var(--tNv9Kb--WspBzc,var(--qR8X0));font-size:var(--tNv9Kb--FmCYY,var(--hbmnje));font-weight:var(--tNv9Kb--GpcHDf,var(--Oycjt));line-height:var(--tNv9Kb--MWfjne,var(--CbdmE));letter-spacing:var(--tNv9Kb--gSfJf,normal)}.uGcAze{font-family:var(--tNv9Kb--WspBzc,var(--qBwyqb));font-size:var(--tNv9Kb--FmCYY,var(--cMTvjf));font-weight:var(--tNv9Kb--GpcHDf,var(--CUS15e));line-height:var(--tNv9Kb--MWfjne,var(--nUOqEc));letter-spacing:var(--tNv9Kb--gSfJf,normal)}Role & DescriptionInstavision_Archiver_v3.31.ps1Single-pass .TS archive compiler, auto-DST chapter indexer, and hybrid GPU/CPU compressorindex.htmlSelf-contained interactive System Design PWA, architecture diagram, and speed/storage estimatorREADME.md.chf7df{position:relative;display:inline-block;align-self:flex-start}.vif53e:before{content:"";position:absolute;inline-size:100%;block-size:100%;min-inline-size:48px;min-block-size:48px;inset-block-start:50%;inset-inline-start:50%;transform:translate(-50%,-50%)}.vif53e{display:inline-flex;align-items:center;gap:6px;inline-size:auto;block-size:36px;box-sizing:border-box;padding-block:4px;padding-inline:12px 16px;background-color:var(--MV2sG);border:none;border-radius:9999px;color:var(--bbQxAb);cursor:pointer;position:relative;font-family:var(--qR8X0);font-size:var(--hbmnje);line-height:var(--CbdmE);font-weight:500}.vif53e:hover{background-color:color-mix(in srgb,#f0f2f5 8%,var(--MV2sG))}.vif53e:active{background-color:color-mix(in srgb,#f0f2f5 24%,var(--MV2sG));font-weight:700}.vif53e:focus-visible{outline:2px solid var(--Pa8Wlb);outline-offset:-2px}.vif53e:disabled{color:var(--IXoxUe);cursor:default;pointer-events:none}.H3Obmd{display:flex;align-items:center;justify-content:center;color:var(--bbQxAb)}.o1m3Me{display:none}.KvlEkf{--EkrYwf:16px;--yPTsAb:var(--Nsm0ce);--Sewh0e:var(--Lm570b);--EscQs:2px;inline-size:16px;block-size:16px}.rcMyIf{white-space:nowrap;display:inline-block}.hqe7ad{position:absolute;inline-size:1px;block-size:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.JKoYze[popover]{margin-inline:24px;-webkit-margin-after:24px;margin-block-end:24px}.A5JE3{display:flex;align-items:center;gap:4px}.J7rEx{background:none;border:none;color:#1558d6;cursor:pointer;font:inherit;font-weight:500;padding-block:4px;padding-inline:8px}.EDITye{display:flex;align-items:center;justify-content:center;background:none;border:none;color:#0a0a0a;cursor:pointer;block-size:36px;inline-size:36px;padding:0}.pLC0zd{--gm3-sys-color-inverse-on-surface:var(--ZXiaGf);--gm3-sys-color-inverse-primary:var(--vdwxpe);--gm3-sys-color-inverse-surface:#fff;--gm3-sys-color-shadow:rgba(23,23,23,0.6)}.pLC0zd{--gm3-snackbar-container-color:#f0f2f5;--gm3-snackbar-icon-color:#56595e;--gm3-snackbar-supporting-text-color:#656773;--gm3-snackbar-container-shape-start-start:12px;--gm3-snackbar-container-shape-start-end:12px;--gm3-snackbar-container-shape-end-end:12px;--gm3-snackbar-container-shape-end-start:12px}.pLC0zd{--gcOe4d--xgYCD:#1558d6;--gcOe4d--HZnKcb:#1558d6;--gcOe4d--CcDTjc:#1558d6;--gcOe4d--Z0EQ7d:#1558d6;--gcOe4d--fYN0j:#1558d6;--gcOe4d--N1YQjb:#1558d6;--gcOe4d--P89XVd:#1558d6}.L9AUvd{display:none;position:fixed;inset:auto 0 0;align-items:center;justify-content:center;box-sizing:border-box;z-index:var(--gm3-snackbar-z-index,8);margin:8px;pointer-events:none;-webkit-tap-highlight-color:rgba(0,0,0,0)}.L9AUvd[popover]{background:none;border:none;overflow:visible;padding:0;width:auto}.UL0w9b{justify-content:flex-start}.DO4oTb,.GvGiG,.bf8R4e{display:flex}.GvGiG .WACe9c,.GvGiG .pz1Veb{visibility:visible}.GvGiG .o4t1Oc{transform:scale(1);opacity:1;pointer-events:auto;transition:opacity .15s cubic-bezier(0,0,.2,1) 0s,transform .15s cubic-bezier(0,0,.2,1) 0s}.DO4oTb .o4t1Oc{transform:scale(1);transition:opacity 75ms cubic-bezier(.4,0,1,1) 0s}.o4t1Oc{background-color:var(--gm3-snackbar-container-color,var(--gm3-sys-color-inverse-surface,#303030));min-width:344px;max-width:672px;padding-inline:0 8px;display:flex;align-items:center;justify-content:flex-start;box-sizing:border-box;transform:scale(.8);opacity:0;border-start-start-radius:var(--gm3-snackbar-container-shape-start-start,4px);border-start-end-radius:var(--gm3-snackbar-container-shape-start-end,4px);border-end-end-radius:var(--gm3-snackbar-container-shape-end-end,4px);border-end-start-radius:var(--gm3-snackbar-container-shape-end-start,4px);--yXuigc:var(--gm3-snackbar-container-elevation,3);--Fe5l0b:var(--gm3-snackbar-container-shadow-color,var(--gm3-sys-color-shadow,#000))}@media (max-width:344px),(max-width:480px){.o4t1Oc{min-width:100%}}.o4t1Oc:before{position:absolute;box-sizing:border-box;width:100%;height:100%;top:0;left:0;border:1px solid transparent;border-radius:inherit;content:"";pointer-events:none}.RuJWR{flex:auto;display:grid;grid-template:"icon label actions" auto/auto 1fr auto}.OUSHDc .RuJWR{grid-template:"icon label" auto "actions actions" auto/auto 1fr}.XXHJpd{grid-area:icon;align-self:start;padding:12px;-webkit-padding-end:0;padding-inline-end:0;display:flex}.XXHJpd :is(i,img,svg){color:var(--gm3-snackbar-icon-color,var(--gm3-sys-color-inverse-on-surface,#f2f2f2));font-size:var(--gm3-snackbar-icon-size,24px);inline-size:var(--gm3-snackbar-icon-size,24px);block-size:var(--gm3-snackbar-icon-size,24px)}.WACe9c{grid-area:label;color:var(--gm3-snackbar-supporting-text-color,var(--gm3-sys-color-inverse-on-surface,#f2f2f2));letter-spacing:var(--gm3-snackbar-supporting-text-tracking,0);font-size:var(--gm3-snackbar-supporting-text-size,.875rem);font-family:var(--gm3-snackbar-supporting-text-font,"Google Sans Flex","Google Sans Text","Google Sans",Roboto,Arial,sans-serif);font-weight:var(--gm3-snackbar-supporting-text-weight,400);line-height:var(--gm3-snackbar-supporting-text-line-height,1.25rem);font-variation-settings:var(--gm3-snackbar-supporting-text-font-variation-settings,initial);padding-top:14px;padding-bottom:14px;padding-inline:16px 8px;margin:0;width:100%;flex-grow:1;box-sizing:border-box;visibility:hidden}.OUSHDc .WACe9c{padding-bottom:8px;padding-inline:16px 8px}.XXHJpd+.WACe9c{-webkit-padding-start:8px;padding-inline-start:8px}.pz1Veb{grid-area:actions;display:flex;flex-shrink:0;align-items:center;box-sizing:border-box;visibility:hidden}.OUSHDc .pz1Veb{justify-self:end;margin-bottom:4px}.L7tb1e+.UID8Nb{margin-inline:8px 0}.L7tb1e{--gm3-button-text-focus-label-text-color:var(--gm3-snackbar-action-focus-label-text-color,var(--gm3-sys-color-inverse-primary,#a8c7fa));--gm3-button-text-hover-label-text-color:var(--gm3-snackbar-action-hover-label-text-color,var(--gm3-sys-color-inverse-primary,#a8c7fa));--gm3-button-text-hover-state-layer-color:var(--gm3-snackbar-action-hover-state-layer-color,var(--gm3-sys-color-inverse-primary,#a8c7fa));--gm3-button-text-hover-state-layer-opacity:var(--gm3-snackbar-action-hover-state-layer-opacity,0.08);--gm3-button-text-label-text-color:var(--gm3-snackbar-action-label-text-color,var(--gm3-sys-color-inverse-primary,#a8c7fa));--gm3-button-text-label-text-font:var(--gm3-snackbar-action-label-text-font,"Google Sans Flex","Google Sans Text","Google Sans",Roboto,Arial,sans-serif);--gm3-button-text-label-text-font-variation-settings:var(--gm3-snackbar-action-label-text-font-variation-settings,initial);--gm3-button-text-label-text-size:var(--gm3-snackbar-action-label-text-size,0.875rem);--gm3-button-text-label-text-tracking:var(--gm3-snackbar-action-label-text-tracking,0rem);--gm3-button-text-label-text-weight:var(--gm3-snackbar-action-label-text-weight,500);--gm3-button-text-pressed-label-text-color:var(--gm3-snackbar-action-pressed-label-text-color,var(--gm3-sys-color-inverse-primary,#a8c7fa));--gm3-button-text-pressed-state-layer-color:var(--gm3-snackbar-action-hover-state-layer-color,var(--gm3-sys-color-inverse-primary,#a8c7fa));--gm3-button-text-pressed-state-layer-opacity:var(--gm3-snackbar-action-pressed-state-layer-opacity,0.1)}.UID8Nb{--gm3-icon-button-standard-icon-size:var(--gm3-snackbar-icon-size,24px);--gm3-icon-button-standard-unselected-icon-color:var(--gm3-snackbar-icon-color,var(--gm3-sys-color-inverse-on-surface,#f2f2f2));--gm3-icon-button-standard-unselected-hover-icon-color:var(--gm3-snackbar-icon-hover-icon-color,var(--gm3-sys-color-inverse-on-surface,#f2f2f2));--gm3-icon-button-standard-unselected-hover-state-layer-color:var(--gm3-snackbar-icon-hover-state-layer-color,var(--gm3-sys-color-inverse-on-surface,#f2f2f2));--gm3-icon-button-standard-unselected-hover-state-layer-opacity:var(--gm3-snackbar-icon-hover-state-layer-opacity,0.08);--gm3-icon-button-standard-unselected-focus-icon-color:var(--gm3-snackbar-icon-focus-icon-color,var(--gm3-sys-color-inverse-on-surface,#f2f2f2));--gm3-icon-button-standard-unselected-pressed-icon-color:var(--gm3-snackbar-icon-pressed-icon-color,var(--gm3-sys-color-inverse-on-surface,#f2f2f2));--gm3-icon-button-standard-unselected-pressed-state-layer-opacity:var(--gm3-snackbar-icon-pressed-state-layer-opacity,0.1);--gm3-icon-button-standard-container-height:36px;--gm3-icon-button-standard-container-width:36px}.xq1cMd{border:0;clip-path:inset(50%);height:1px;margin:-1px;overflow:hidden;padding:0;position:absolute;white-space:nowrap;width:1px}.MMvswb,.MMvswb:after,.MMvswb:before{border-radius:inherit;inset:0;position:absolute;pointer-events:none}.MMvswb{isolation:isolate}.MMvswb:after,.MMvswb:before{transition:box-shadow 75ms linear;content:""}.MMvswb:before{box-shadow:0 calc(1px*(clamp(0, var(--yXuigc, 0), 1) + clamp(0, var(--yXuigc, 0) - 3, 1) + clamp(0, var(--yXuigc, 0) - 4, 1)*2)) calc(1px*(2*clamp(0, var(--yXuigc, 0), 1) + clamp(0, var(--yXuigc, 0) - 2, 1) + clamp(0, var(--yXuigc, 0) - 4, 1))) 0 var(--Fe5l0b,transparent);opacity:calc(clamp(0, var(--yXuigc, 0), 1)*.3)}.MMvswb:after{box-shadow:0 calc(1px*(clamp(0, var(--yXuigc, 0), 1) + clamp(0, var(--yXuigc, 0) - 1, 1) + clamp(0, var(--yXuigc, 0) - 2, 3)*2)) calc(1px*(clamp(0, var(--yXuigc, 0), 2)*3 + clamp(0, var(--yXuigc, 0) - 2, 3)*2)) calc(1px*(clamp(0, var(--yXuigc, 0), 4) + 2*clamp(0, var(--yXuigc, 0) - 4, 1))) var(--Fe5l0b,transparent);opacity:calc(clamp(0, var(--yXuigc, 0), 1)*.15)}@media (prefers-reduced-motion:reduce){.MMvswb:after,.MMvswb:before{transition:none}}@media (forced-colors:active){.MMvswb{display:none}}System architecture documentation, v4.0 hardware roadmap, and Docker starter stackTable 1Export to SheetsExport to SheetsExporting to Google Sheets...Created a new spreadsheetOpen SheetsFailed to export table. Try again later.🏗️ Current Architecture (v3.31)1. Pipeline Data FlowInput & Pre-Flight Smart Disk GuardScans camera UTC folders (.YYYY_MM_DD\HH from 00 to 23) for .m3u8 playlists and .ts video segments.Sums exact source byte volume before allocating files and pauses execution if free space falls below Peak Requirement + 0.5 GB.In-Memory Manifest Indexer + Auto-DST EngineParses #EXTINF: segment durations directly from .m3u8 playlists in memory (0 ffprobe overhead).Converts UTC folder timestamps into Central Time (CDT UTC-5 / CST UTC-6) via .NET [System.TimeZoneInfo] and generates concat_list.txt + ffmetadata.txt.Phase 1: Single-Pass Direct .TS Stream CopyExecutes ffmpeg -f concat -c copy in one sequential 𝑂(𝑁)⁠ disk write with 0 intermediate hourly .mkv files (0 MB temp video scratch).Mode 2 (Running copy): Outputs directly to the final .mkv archive and skips Phase 2.Phase 2: Hybrid GPU HEVC + Adaptive CPU Bridge (Modes 1 & 3)Encodes video via NVIDIA NVENC, AMD AMF, or Intel QuickSync (CQ/QP 33, -bf 0).A 15-tick stall watchdog detects corrupted packets or driver freezes, deploys a 60-second libx265 CRF 32 software CPU bridge over the anomaly, and resumes GPU encoding.Append-AndPruneSegment() welds recovery chunks incrementally and deletes _temp_raw_master.mkv before finalization.Phase 3: Metadata Injection & Disk Telemetry AuditEmbeds searchable CDT/CST hourly chapters into the final .mkv and outputs a complete disk usage report (Source GB, Final GB, % Saved, Peak Scratch GB, and Net Disk Consumed).2. Version Evolution MatrixFeature / Subsystemv3.27 (Legacy)v3.30 (Rolling Append)v3.31 (Current Production)Phase 1 Disk I/O2x full copy (Hourly MKVs + Concat)𝑂(𝑁2)⁠ repeated master rewrites1x single sequential pass (𝑂(𝑁)⁠)Temp Scratch Space24 hourly .mkv files (~100% overhead)1 rolling .mkv (~100% overhead)0 temp video files (0 MB scratch)Timezone & DSTStatic -5 hours (off in winter)Auto Central Time (CDT/CST)Auto Central Time (CDT/CST)Chapter Indexingffprobe on every hourly .mkvffprobe on every hourly .mkvInstant in-memory .m3u8 parsingDisk Space SafetyNone (fails mid-run if full)Interactive pause & re-checkInteractive pause + tighter thresholdTable 1Export to SheetsExport to SheetsExporting to Google Sheets...Created a new spreadsheetOpen SheetsFailed to export table. Try again later.🚀 Quick Start & UsageRunning the Archiver Script (v3.31)Execute from Command Prompt (CMD) or PowerShell:powershell.exe -NoExit -ExecutionPolicy Bypass -File "Instavision_Archiver_v3.31.ps1"
+Mode 1 (RUNNING ALL): Single-pass lossless stitch + hybrid GPU/CPU HEVC compression (~65% file size reduction) + automatic raw master purge.Mode 2 (Running copy): Single-pass lossless stream copy (-c copy) with searchable CDT/CST chapters. Purely disk-I/O bound (~15–25s per 24h day on NVMe SSD).Mode 3 (Running conversion): Compresses an existing _temp_raw_master.mkv timeline.Installing the Interactive System Design PWAHost index.html over HTTPS (e.g., GitHub Pages via Settings → Pages → Branch: main).Open https://<username>.github.io/instavision-archiver-docs/ on your mobile browser:Android (Chrome/Edge): Tap Install Mobile App in the header (or ⋮ → Install app).iOS (Safari): Tap Share → Add to Home Screen.🛠️ Roadmap: Version 4.0 (Full Local Control & AI Vision)The primary objective for v4.0 is bypassing the locked, white-label outbound TLS 1.3 vendor cloud ecosystem to achieve 100% local hardware ownership, real-time RTSP streaming, and self-hosted machine-learning object detection.Milestone 1: Hardware Teardown & Bootloader Access[ ] PCB & SoC Identification: Open camera housing to document main SoC markings (e.g., Ingenic T31/T40, Anyka AK3918, SigmaStar SSC337/338, HiSilicon/Goke), image sensor model, and SPI NOR/NAND flash chip.[ ] UART Serial Console: Solder/probe TX, RX, and GND pads using a 3.3V USB-to-TTL adapter (115200 baud) to capture U-Boot and kernel boot logs.[ ] Full SPI Flash Backup: Interrupt U-Boot at power-on (or use a CH341A SOIC8 programmer clip) to dump a bit-for-bit backup of all MTD partitions (boot, kernel, rootfs, config, factory).Milestone 2: Firmware Reverse Engineering & Open-Source OS[ ] Binary Analysis: Extract stock .bin / flash dump using binwalk -e to inspect /etc/init.d/rcS, sensor .ko drivers, and Wi-Fi modules.[ ] Open-Source Firmware Migration: Evaluate compatibility with Thingino or OpenIPC for the identified SoC/sensor pair to enable root SSH, local WebUI, and native RTSP/WebRTC streaming without outbound vendor cloud calls.Milestone 3: Local Stream Broker & AI Microservices[ ] MediaMTX / go2rtc Ingestion: Route local camera RTSP streams into MediaMTX to serve zero-latency WebRTC/RTSP/HLS feeds across the LAN and to the v4.0 mobile PWA dashboard.[ ] Local Computer Vision Pipeline: Deploy Dockerized Frigate NVR or a custom Python YOLOv8 / OpenCV inference microservice on local GPU/CPU hardware to detect persons, packages, and animals with local SQLite event logging and webhook alerts—eliminating all recurring SaaS fees.[ ] Optional Native Wrapper (Capacitor / Tauri): Wrap the PWA frontend only if direct low-level hardware access (BLE provisioning, raw UDP subnet discovery, or USB serial flashing) is required for open-source community distribution.🐳 v4.0 Starter Stack (docker-compose.yml)Once your camera is running open-source RTSP firmware (Thingino / OpenIPC), deploy this local microservices stack to ingest the stream, run local AI object detection (person, package, animal), and expose WebRTC feeds to your mobile PWA:version: "3.9"
 
 services:
-  # 1. Zero-Latency Local Stream Broker (RTSP -> WebRTC / HLS)
   mediamtx:
     image: bluenviron/mediamtx:latest
     container_name: instavision-mediamtx
     restart: unless-stopped
     ports:
-      - "8554:8554"     # RTSP re-stream endpoint
-      - "8888:8888"     # HLS stream endpoint
-      - "8889:8889"     # WebRTC low-latency endpoint (for Mobile PWA)
-      - "8189:8189/udp" # WebRTC ICE/UDP media transport
+      - "8554:8554"
+      - "8888:8888"
+      - "8889:8889"
+      - "8189:8189/udp"
     environment:
       - MTX_PATHS_CAM01_SOURCE=rtsp://192.168.1.50:554/stream0
       - MTX_PATHS_CAM01_SOURCEONDEMAND=yes
 
-  # 2. Local AI NVR & Object Detection (Person, Package, Animal)
   frigate:
     image: ghcr.io/blakeblackshear/frigate:stable
     container_name: instavision-frigate
@@ -122,19 +25,15 @@ services:
     depends_on:
       - mediamtx
     ports:
-      - "5000:5000"     # Local Frigate WebUI & REST API
-      - "8555:8555/tcp" # Frigate WebRTC
+      - "5000:5000"
+      - "8555:8555/tcp"
     volumes:
       - ./frigate/config:/config
       - ./frigate/media:/media/frigate
       - /etc/localtime:/etc/localtime:ro
     environment:
       - FRIGATE_RTSP_PASSWORD=local_secret
-%%LMDX_PARSER_PROTECT%%```
-
-### Minimal `frigate/config/config.yml` Starter
-%%LMDX_PARSER_PROTECT%%```yaml
-mqtt:
+Minimal frigate/config/config.yml Startermqtt:
   enabled: false
 
 cameras:
@@ -160,4 +59,4 @@ cameras:
       retain:
         days: 7
         mode: motion
-%%LMDX_PARSER_PROTECT%%```
+
